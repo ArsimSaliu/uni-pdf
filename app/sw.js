@@ -16,13 +16,18 @@ const CORE = [
   'vendor/fonts/inter-latin-ext.woff2',
   'vendor/fonts/inter-greek.woff2',
 ];
-// Only needed for exporting or the demo; cached in the background.
+// Only needed for exporting, the demo or the optional AI chat; cached in the background.
 const LAZY = [
   'export-pdf.js',
   'sample-lecture.js',
   'vendor/pdf-lib.min.js',
   'vendor/fontkit.umd.min.js',
   'vendor/dejavu-fonts.js',
+  'ai.js',
+  'ai-providers.js',
+  'vendor/anthropic-sdk.js',
+  'vendor/openai-sdk.js',
+  'vendor/google-genai-sdk.js',
 ];
 
 self.addEventListener('install', (e) => {

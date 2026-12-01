@@ -30,6 +30,7 @@ const ICONS = [
   'command', 'check', 'folder', 'plus', 'file-text', 'upload', 'keyboard', 'list', 'layout-grid', 'bug',
   'scale', 'book-open', 'file-plus', 'archive-restore', 'hard-drive-download', 'copy', 'sparkles',
   'notebook-pen', 'file-down', 'arrow-left', 'info', 'rotate-ccw',
+  'send', 'square', 'key-round', 'message-square-text', 'quote', 'messages-square',
 ];
 const symbols = ICONS.map((name) => {
   const svg = fs.readFileSync(path.join(nm, 'lucide-static/icons', name + '.svg'), 'utf8');
@@ -47,3 +48,32 @@ const re = /<!-- icons:start -->[\s\S]*?<!-- icons:end -->/;
 if (!re.test(html)) throw new Error('icon markers not found in app/index.html');
 fs.writeFileSync(index, html.replace(re, `<!-- icons:start -->\n  ${sprite}\n  <!-- icons:end -->`));
 console.log(`fonts copied, ${ICONS.length} icons written into app/index.html`);
+
+// ---- AI provider SDKs (only loaded when the optional AI chat is used)
+// Bundled as classic scripts that set window.Anthropic / window.OpenAI / window.GoogleGenAI,
+// so they also work from file:// where ES modules are blocked.
+const esbuild = require('esbuild');
+const SDKS = [
+  ['@anthropic-ai/sdk', 'Anthropic', 'anthropic-sdk.js', `import SDK from '@anthropic-ai/sdk'; window.Anthropic = SDK;`],
+  ['openai', 'OpenAI', 'openai-sdk.js', `import SDK from 'openai'; window.OpenAI = SDK;`],
+  // Named exports; ApiError is needed to recognise HTTP errors.
+  ['@google/genai', 'GoogleGenAI', 'google-genai-sdk.js', `import { GoogleGenAI, ApiError } from '@google/genai'; window.GoogleGenAI = GoogleGenAI; window.GoogleGenAIError = ApiError;`],
+];
+for (const [pkg, global, file, contents] of SDKS) {
+  const version = JSON.parse(fs.readFileSync(path.join(nm, pkg, 'package.json'), 'utf8')).version;
+  esbuild.buildSync({
+    stdin: { contents, resolveDir: root, loader: 'js' },
+    mainFields: ['browser', 'module', 'main'],
+    conditions: ['browser'],
+    bundle: true,
+    format: 'iife',
+    platform: 'browser',
+    target: 'es2020',
+    minify: true,
+    legalComments: 'none',
+    banner: { js: `/* ${pkg} ${version}, Apache-2.0. See THIRD-PARTY-NOTICES.md. */` },
+    outfile: path.join(vendor, file),
+  });
+  fs.copyFileSync(path.join(nm, pkg, 'LICENSE'), path.join(vendor, global.toUpperCase() + '-SDK-LICENSE'));
+  console.log(`${pkg} ${version} bundled into app/vendor/${file}`);
+}

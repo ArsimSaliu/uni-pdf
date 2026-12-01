@@ -4,6 +4,19 @@ All notable changes to uni-pdf. Versions follow [semantic versioning](https://se
 
 ## [Unreleased]
 
+### Added
+- **Ask AI** (optional, bring your own API key): a new tab in the notes panel (`I`) to chat with the whole lecture.
+  - Works with **Claude** or **Gemini** (both read the slides themselves, including diagrams, or only their text) or any **OpenAI-compatible** service (OpenAI, OpenRouter, Ollama on your computer). For Gemini, the setup lists the models your key can use.
+  - Answers cite the slides: click `p. 4` to jump to the page with the cited words highlighted.
+  - **Save** any answer to a page's notes, the lecture notes, or as the note of the passage you asked about. Undo is one click away.
+  - **AI flashcards:** ask for cards, check and edit them, and save them. Each card highlights its quote on the slide and joins Study mode with its own question on the front.
+  - Quick actions: explain this page, summarize the lecture, flashcards for this page, quiz me, what matters for the exam, and answers for the pages you marked ❓.
+  - Ask about selected text (✨ in the selection toolbar) or about any highlight, box or drawing (*Ask AI* on its card; boxes and drawings are sent as a picture).
+  - Chats are saved per lecture and included in *Back up everything*. Your key stays on this device, only if you choose, and is never exported.
+  - AI-written notes are marked "✦ AI" in the app and "(AI)" in exports.
+  - Shows tokens and an estimated cost per answer, and asks before sending a very large lecture.
+  - Off until you set it up. Hide it completely with *AI settings → Hide Ask AI*. See [PRIVACY.md](PRIVACY.md).
+
 ## [1.2.0] - 2026-11-16
 
 Faster note-taking: select text and start typing.

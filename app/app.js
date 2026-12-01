@@ -139,6 +139,9 @@
         tx.oncomplete = () => resolve(r && r.result);
         tx.onerror = () => reject(tx.error);
         tx.onabort = () => reject(tx.error);
+        // Commit writes right away instead of at the end of this task, so a save
+        // started while the page is closing or reloading is not lost.
+        if (mode === 'readwrite' && tx.commit) tx.commit();
       });
     },
     get(store, key) { return this.req(store, 'readonly', (s) => s.get(key)); },

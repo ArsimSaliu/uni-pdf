@@ -40,6 +40,7 @@ In a lecture you have the slides in one window and your notes in another, and af
 - **Study mode:** your highlights and notes become flashcards with spaced repetition, and you can export them to **Anki**.
 - **Flag slides** as ⭐ exam-relevant or ❓ question to ask, and filter by them.
 - **Page thumbnails and outline** for jumping around long decks.
+- **Bold word starts** (<kbd>B</kbd>): a reading aid that makes the start of every word on the slide heavier, so you can skim faster.
 - **Command palette** (<kbd>Ctrl</kbd>+<kbd>K</kbd>) for every action and lecture, and a library of lecture cards you can group by **course**.
 - **Export** a PDF with numbered highlights and a notes column, an *editable* PDF that you can reopen here, Markdown, or a JSON backup.
 - **Ask AI (optional, bring your own key):** chat with the whole lecture using Claude, Gemini or any OpenAI-compatible model. Answers cite the slides (click `p. 4` to jump there), and one click saves an answer to your page notes, attaches it to a highlight, or turns it into flashcards anchored to the slide. Press <kbd>I</kbd>.
@@ -82,6 +83,7 @@ In a lecture you have the slides in one window and your notes in another, and af
 | Ask AI about the lecture | <kbd>I</kbd> or the **Ask AI** tab. Set up your API key once. Ask about selected text with the ✨ button in the selection toolbar, or about any highlight with *Ask AI* on its card |
 | Study with flashcards | **🎓 Study** or <kbd>S</kbd>. Every highlight with a note is a card. *Export → Flashcards for Anki* for Anki |
 | Page thumbnails / outline | Toolbar button or <kbd>T</kbd> |
+| Read faster | <kbd>B</kbd> or *More (⋯) → Bold word starts* makes the first letters of each word bold |
 | Search all lectures | Search box in the library |
 | Back up everything | Library → *Back up everything* (all PDFs and notes in one file) |
 
@@ -108,7 +110,7 @@ npm run lint
 
 | Path | What |
 |---|---|
-| `app/` | The app: `index.html`, `styles.css`, `app.js`, `export-pdf.js` (builds the annotated PDF), `sw.js` (offline cache), `manifest.webmanifest` |
+| `app/` | The app: `index.html`, `styles.css`, `app.js`, `bold-starts.js` (the *Bold word starts* reading aid), `export-pdf.js` (builds the annotated PDF), `sw.js` (offline cache), `manifest.webmanifest` |
 | `app/vendor/` | Bundled so everything works offline: [pdf.js](https://github.com/mozilla/pdf.js) 3.11.174 (Apache-2.0), [pdf-lib](https://pdf-lib.js.org) 1.17.1 + fontkit (MIT), DejaVu Sans (free licence, covers Greek and maths symbols) |
 | `site/` | The homepage, deployed to GitHub Pages together with the app |
 | `scripts/` | `vendor-assets.js` (copies the Inter font and builds the Lucide icon sprite into `app/index.html`), `serve.js`, `build-site.js` (→ `_site/` and `dist/uni-pdf.zip`), `make-sample.js` (demo lecture), `screenshots.js` (homepage images and demo video), `make-icons.js`, `bump-version.js` |

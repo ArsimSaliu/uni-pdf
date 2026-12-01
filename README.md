@@ -20,7 +20,7 @@
 <p align="center">
   <a href="https://github.com/ArsimSaliu/uni-pdf/actions/workflows/ci.yml"><img src="https://github.com/ArsimSaliu/uni-pdf/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/price-free-2f6fde" alt="Free">
-  <img src="https://img.shields.io/badge/uploads-none-2f6fde" alt="No uploads">
+  <img src="https://img.shields.io/badge/uploads-none%20(AI%20is%20opt--in)-2f6fde" alt="No uploads (AI is opt-in)">
   <img src="https://img.shields.io/badge/license-Unlicense-2f6fde" alt="Unlicense">
 </p>
 
@@ -42,7 +42,8 @@ In a lecture you have the slides in one window and your notes in another, and af
 - **Page thumbnails and outline** for jumping around long decks.
 - **Command palette** (<kbd>Ctrl</kbd>+<kbd>K</kbd>) for every action and lecture, and a library of lecture cards you can group by **course**.
 - **Export** a PDF with numbered highlights and a notes column, an *editable* PDF that you can reopen here, Markdown, or a JSON backup.
-- **Private.** No server, account, analytics or uploads. Everything stays in your browser.
+- **Ask AI (optional, bring your own key):** chat with the whole lecture using Claude, Gemini or any OpenAI-compatible model. Answers cite the slides (click `p. 4` to jump there), and one click saves an answer to your page notes, attaches it to a highlight, or turns it into flashcards anchored to the slide. Press <kbd>I</kbd>.
+- **Private.** No server, account, analytics or uploads. Everything stays in your browser. The optional AI assistant talks only to the provider you set up, and only when you ask it something.
 - **Works offline**, can be installed as an app (PWA), has dark mode, and works on phones and tablets.
 
 | | |
@@ -78,6 +79,7 @@ In a lecture you have the slides in one window and your notes in another, and af
 | Group lectures by course | Hover a lecture card in the library → folder icon |
 | Search the slides | <kbd>Ctrl</kbd>+<kbd>F</kbd>, then <kbd>Enter</kbd> / <kbd>Shift</kbd>+<kbd>Enter</kbd> for next / previous |
 | Mark a slide | <kbd>E</kbd> ⭐ exam-relevant · <kbd>Q</kbd> ❓ question to ask (or the buttons in the notes panel) |
+| Ask AI about the lecture | <kbd>I</kbd> or the **Ask AI** tab. Set up your API key once. Ask about selected text with the ✨ button in the selection toolbar, or about any highlight with *Ask AI* on its card |
 | Study with flashcards | **🎓 Study** or <kbd>S</kbd>. Every highlight with a note is a card. *Export → Flashcards for Anki* for Anki |
 | Page thumbnails / outline | Toolbar button or <kbd>T</kbd> |
 | Search all lectures | Search box in the library |

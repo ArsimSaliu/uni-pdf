@@ -191,7 +191,8 @@
         const quote = a.text ? `“${a.text}”` : a.type === 'ink' ? 'Drawing' : 'Area highlight';
         const qs = fs * 0.88;
         const qLines = clampLines(wrap(quote, font, qs, textW - indent), 4, font, qs, textW - indent);
-        const nLines = wrap(a.note.trim(), font, fs, textW - indent);
+        const note = (a.front ? `Q: ${a.front}\n` : '') + (a.ai ? '(AI) ' : '') + a.note.trim();
+        const nLines = wrap(note, font, fs, textW - indent);
         ensure(Math.max(br * 2, qs * 1.35) + fs);
         drawBadge(col.page, W + pad + br, col.y - br, br, idx + 1, a.color);
         for (const l of qLines) {

@@ -118,11 +118,15 @@
     db: null,
     open() {
       return new Promise((resolve, reject) => {
-        const req = indexedDB.open('lecture-pdf-notes', 1);
-        req.onupgradeneeded = () => {
+        const req = indexedDB.open('lecture-pdf-notes', 2);
+        req.onupgradeneeded = (e) => {
           const db = req.result;
-          db.createObjectStore('docs', { keyPath: 'id' });
-          db.createObjectStore('files');
+          if (e.oldVersion < 1) {
+            db.createObjectStore('docs', { keyPath: 'id' });
+            db.createObjectStore('files');
+          }
+          // v2: conversations with the optional AI assistant, per lecture.
+          if (e.oldVersion < 2) db.createObjectStore('chats', { keyPath: 'id' }).createIndex('docId', 'docId');
         };
         req.onsuccess = () => { this.db = req.result; resolve(); };
         req.onerror = () => reject(req.error);
@@ -141,6 +145,8 @@
     put(store, val, key) { return this.req(store, 'readwrite', (s) => (key === undefined ? s.put(val) : s.put(val, key))); },
     del(store, key) { return this.req(store, 'readwrite', (s) => s.delete(key)); },
     all(store) { return this.req(store, 'readonly', (s) => s.getAll()); },
+    chatsFor(docId) { return this.req('chats', 'readonly', (s) => s.index('docId').getAll(docId)); },
+    async delChatsFor(docId) { for (const c of await this.chatsFor(docId)) await this.del('chats', c.id); },
   };
 
   // ------------------------------------------------------------------ state
@@ -380,6 +386,7 @@
     updatePageIndicator();
     renderPagePanel();
     if (S.tab === 'all') renderAllPanel();
+    if (S.tab === 'ai') openAI();
     scheduleSave();
   }
 
@@ -546,6 +553,7 @@
       if (S.doc && S.doc.id === d.id) { clearTimeout(saveTimer); await closeDoc(); }
       await DB.del('docs', d.id);
       await DB.del('files', d.id);
+      await DB.delChatsFor(d.id);
       renderLibrary();
     });
     actions.append(courseBtn, del);
@@ -1298,6 +1306,13 @@
     if (!t) return;
     try { await navigator.clipboard.writeText(t); toast('Copied.'); } catch (_) { toast('Copying is not allowed here. Use Ctrl+C.'); }
   });
+  $('#selAsk').addEventListener('click', () => {
+    const sel = selectionForAI();
+    if (!sel) return;
+    hideSelToolbar();
+    window.getSelection().removeAllRanges();
+    openAI({ quote: sel });
+  });
   $('#selFind').addEventListener('click', () => {
     const t = selectionText();
     hideSelToolbar();
@@ -1332,6 +1347,7 @@
     $$('.tab-panel').forEach((p) => { p.hidden = p.dataset.panel !== tab; });
     if (tab === 'all') renderAllPanel();
     if (tab === 'page') renderPagePanel();
+    if (tab === 'ai') openAI();
   }
 
   function showSidebar() {
@@ -1358,7 +1374,9 @@
     const quote = el('div', 'annot-quote', annotLabel(a));
     quote.title = 'Show in PDF';
     quote.addEventListener('click', () => { setActive(a.id); scrollToAnnot(a); });
+    if (a.ai) quote.prepend(aiBadge());
     card.appendChild(quote);
+    if (a.front) card.appendChild(el('div', 'annot-front', 'Q: ' + a.front));
 
     const ta = el('textarea', 'annot-note');
     ta.rows = 1;
@@ -1395,6 +1413,13 @@
         scheduleSave();
       });
       foot.appendChild(s);
+    }
+    if (aiOn()) {
+      const askAi = el('button', 'annot-ask');
+      askAi.append(icon('sparkles'), el('span', null, 'Ask AI'));
+      askAi.title = 'Ask the AI about this';
+      askAi.addEventListener('click', () => openAI({ annot: a }));
+      foot.appendChild(askAi);
     }
     const del = el('button', 'annot-del', 'Delete');
     del.addEventListener('click', () => deleteAnnotation(a.id));
@@ -2278,6 +2303,10 @@
       box.appendChild(el('div', 'face-note', a.note.trim()));
       return;
     }
+    if (a.front) {
+      box.appendChild(el('div', 'face-note', a.front));
+      return;
+    }
     if (a.type === 'area' || a.type === 'ink') {
       const img = el('img', 'face-img');
       img.alt = 'Area on page ' + a.page;
@@ -2442,7 +2471,7 @@
         }) : null;
         parts.push((i ? ',' : '') + JSON.stringify({ rec: docs[i], pdf }));
       }
-      parts.push(']}');
+      parts.push('],"chats":' + JSON.stringify(await DB.all('chats')) + '}');
       download(`uni-pdf backup ${new Date().toISOString().slice(0, 10)}.json`, new Blob(parts), 'application/json');
       toast(`Backed up ${plural(docs.length, 'lecture')} with all notes. Keep the file somewhere safe.`, 5000);
     } catch (err) {
@@ -2481,6 +2510,10 @@
           await DB.put('docs', { ...had, docNote: rec.docNote || '', pageNotes: rec.pageNotes || {}, pageFlags: rec.pageFlags || {}, annotations: rec.annotations || [] });
           updated++;
         }
+      }
+      if (Array.isArray(data.chats)) {
+        const have = new Set((await DB.all('docs')).map((d) => d.id));
+        for (const c of data.chats) if (c && c.id && have.has(c.docId) && !(await DB.get('chats', c.id))) await DB.put('chats', c);
       }
       await renderLibrary();
       toast(`Backup restored: ${added} added, ${updated} updated.`, 4000);
@@ -2524,6 +2557,11 @@
     add('Actions', 'file-plus', 'Open a PDF…', () => $('#fileInput').click(), 'O');
     add('Actions', 'search', 'Search in the slides', openFind, 'Ctrl F', inDoc);
     add('Actions', 'graduation-cap', 'Study flashcards', openStudy, 'S', inDoc);
+    add('Actions', 'sparkles', 'Ask AI about this lecture', () => openAI(), 'I', inDoc && aiOn());
+    add('Actions', 'sparkles', 'AI: summarize this lecture', () => openAI({ action: 'summary' }), '', inDoc && aiOn());
+    add('Actions', 'sparkles', 'AI: make flashcards from this page', () => openAI({ action: 'cards' }), '', inDoc && aiOn());
+    add('Actions', 'key-round', 'AI settings', () => openAI({ settings: true }), '', inDoc && aiOn());
+    add('Actions', 'sparkles', aiOn() ? 'Hide the Ask AI tab' : 'Show the Ask AI tab', () => setAiOn(!aiOn()), '', inDoc);
     add('Actions', 'pencil', 'Draw', () => setDrawMode(true), 'D', inDoc);
     add('Actions', 'square-dashed', 'Area note', () => setAreaMode(true), 'A', inDoc);
     add('Actions', 'sticky-note', 'Write a note for this page', () => { showSidebar(); switchTab('page'); $('#pageNote').focus(); }, 'P', inDoc);
@@ -2674,7 +2712,8 @@
       if (pn) lines.push(pn, '');
       for (const a of annots) {
         lines.push(a.text ? `> ${a.text}` : a.type === 'ink' ? '> _(drawing)_' : '> _(area highlight)_');
-        if (a.note && a.note.trim()) lines.push('', a.note.trim().split('\n').map((l) => '  ' + l).join('\n').replace(/^ {2}/, '- '));
+        if (a.front) lines.push('', `- **Q:** ${a.front}`);
+        if (a.note && a.note.trim()) lines.push('', ((a.ai ? '(AI) ' : '') + a.note.trim()).split('\n').map((l) => '  ' + l).join('\n').replace(/^ {2}/, '- '));
         lines.push('');
       }
     }
@@ -2845,6 +2884,255 @@
     else toast('Drop a PDF file.');
   });
 
+  // ------------------------------------------------------------------ AI assistant (optional)
+  // The chat itself lives in ai.js + ai-providers.js and is only loaded when it is opened.
+  // It gets this small host API instead of reaching into the app.
+  const aiOn = () => { try { return localStorage.getItem('aiTab') !== '0'; } catch (_) { return true; } };
+  function setAiOn(on) {
+    try { localStorage.setItem('aiTab', on ? '1' : '0'); } catch (_) { /* ignore */ }
+    document.body.classList.toggle('ai-off', !on);
+    if (!on && S.tab === 'ai') switchTab('page');
+    if (S.doc) renderPagePanel();
+    toast(on ? 'The Ask AI tab is back in the notes panel.' : 'Ask AI is hidden. Turn it on again from the command palette (Ctrl+K).', 4000);
+  }
+  document.body.classList.toggle('ai-off', !aiOn());
+
+  function aiBadge() {
+    const b = el('span', 'ai-badge');
+    b.title = 'Written with AI';
+    b.append(icon('sparkles'), el('span', null, 'AI'));
+    return b;
+  }
+
+  // The current text selection as {page, text, rects}, without creating a highlight.
+  function selectionForAI() {
+    const range = S.pendingRange || selectionInTextLayer();
+    if (!range) return null;
+    const startEl = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
+    const pageDiv = startEl && startEl.closest('.page');
+    if (!pageDiv) return null;
+    snapToWords(range);
+    const rects = rangeRects(range, pageDiv);
+    const text = rangeRects.lastText || range.toString().replace(/\s+/g, ' ').trim();
+    return rects.length && text ? { page: +pageDiv.dataset.page, text, rects } : null;
+  }
+
+  let aiLoad = null;
+  let aiPending = null;
+  function openAI(opts) {
+    if (!S.doc || !aiOn()) return;
+    if (opts) aiPending = opts;
+    showSidebar();
+    if (S.tab !== 'ai') { switchTab('ai'); return; }
+    if (!aiLoad) {
+      aiLoad = (async () => {
+        if (!window.UNIPDF_AI_PROVIDERS) await loadScript('ai-providers.js');
+        if (!window.UNIPDF_AI) await loadScript('ai.js');
+        window.UNIPDF_AI.init(aiHost());
+        return window.UNIPDF_AI;
+      })();
+    }
+    aiLoad.then((AI) => {
+      const o = aiPending;
+      aiPending = null;
+      AI.show(o || {});
+    }).catch((err) => {
+      aiLoad = null;
+      console.error(err);
+      toast('Could not load the AI assistant: ' + err.message, 5000);
+    });
+  }
+
+  async function ensureTextContent(p) {
+    if (!p.textContent) p.textContent = await p.page.getTextContent();
+    return p.textContent;
+  }
+
+  // Plain text of every page, for the AI's "text only" mode.
+  async function getPageTexts() {
+    const out = [];
+    for (const p of S.pages) {
+      let t = '';
+      try {
+        for (const it of (await ensureTextContent(p)).items) {
+          if (it.str === undefined) continue;
+          t += it.str + (it.hasEOL ? '\n' : '');
+        }
+      } catch (_) { /* unreadable page */ }
+      out.push(t.replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim());
+    }
+    return out;
+  }
+
+  async function getPdfBase64() {
+    const blob = await DB.get('files', S.doc.id);
+    if (!blob) throw new Error('the PDF file is missing from the library');
+    const url = await new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result));
+      r.onerror = () => reject(r.error);
+      r.readAsDataURL(blob);
+    });
+    return { base64: url.slice(url.indexOf(',') + 1), size: blob.size };
+  }
+
+  // The student's own notes for this lecture, as compact text for the AI.
+  function notesDigest(limit = 24000) {
+    const d = S.doc;
+    const lines = [];
+    if ((d.docNote || '').trim()) lines.push('Lecture notes:\n' + d.docNote.trim());
+    for (let n = 1; n <= d.numPages; n++) {
+      const f = d.pageFlags[n] || {};
+      const bits = [];
+      if (f.exam) bits.push('marked exam-relevant');
+      if (f.ask) bits.push('marked "I have a question"');
+      const pn = (d.pageNotes[n] || '').trim();
+      const an = annotsOnPage(n).filter((a) => hasNote(a) || a.text);
+      if (!bits.length && !pn && !an.length) continue;
+      lines.push(`Page ${n}${bits.length ? ' (' + bits.join(', ') + ')' : ''}:`);
+      if (pn) lines.push('  Page note: ' + pn.replace(/\n+/g, ' / '));
+      for (const a of an) {
+        const what = a.text ? `"${a.text.slice(0, 160)}"` : a.type === 'ink' ? 'a drawing' : 'a boxed area';
+        lines.push(`  Highlighted ${what}${hasNote(a) ? ' with note: ' + a.note.trim().replace(/\n+/g, ' / ') : ''}`);
+      }
+    }
+    const text = lines.join('\n');
+    return text.length > limit ? text.slice(0, limit) + '\n…' : text;
+  }
+
+  // Find `quote` on page n and return highlight rects for it (null if not found).
+  async function anchorQuote(n, quote) {
+    const p = S.pages[n - 1];
+    if (!p || !quote) return null;
+    try { await ensureTextContent(p); } catch (_) { return null; }
+    const idx = pageTextIndex(p);
+    const unq = (t) => t.replace(/[“”„]/g, '"').replace(/[‘’]/g, "'");
+    // Compare with all whitespace collapsed, mapping back to offsets in the page text.
+    let comp = '';
+    const map = [];
+    for (let i = 0; i < idx.folded.length; i++) {
+      const ch = idx.folded[i];
+      if (ch === ' ' && (!comp || comp.endsWith(' '))) continue;
+      comp += ch;
+      map.push(i);
+    }
+    comp = unq(comp);
+    let q = fold(unq(quote)).replace(/\s+/g, ' ').trim();
+    let j = comp.indexOf(q);
+    if (j < 0) { // try the first part of a long quote
+      const words = q.split(' ');
+      for (let k = words.length - 1; j < 0 && k >= 4; k--) { q = words.slice(0, k).join(' '); j = comp.indexOf(q); }
+    }
+    if (j < 0) return null;
+    const start = map[j];
+    const end = map[j + q.length - 1] + 1;
+    if (!(p.textDivs && p.renderedScale === S.scale)) goToPage(n, false);
+    for (let i = 0; i < 100 && !(p.textDivs && p.renderedScale === S.scale); i++) await new Promise((r) => setTimeout(r, 50));
+    if (!p.textDivs) return null;
+    const [sn, so] = locate(p, idx, start, false);
+    const [en, eo] = locate(p, idx, end, true);
+    if (!sn || !en) return null;
+    const range = document.createRange();
+    try { range.setStart(sn, so); range.setEnd(en, eo); } catch (_) { return null; }
+    const rects = rangeRects(range, p.div);
+    return rects.length ? { rects, text: rangeRects.lastText || quote } : null;
+  }
+
+  function refreshAfterAiEdit(pages) {
+    for (const n of new Set(pages)) { renderHighlights(n); updateThumb(n); }
+    renderPagePanel();
+    updateAllCount();
+    if (S.tab === 'all') renderAllPanel();
+  }
+
+  // Each AI insert returns an undo function.
+  function appendPageNote(n, text) {
+    const before = S.doc.pageNotes[n] || '';
+    S.doc.pageNotes[n] = (before.trim() ? before.replace(/\s+$/, '') + '\n\n' : '') + '✦ AI: ' + text.trim();
+    scheduleSave();
+    refreshAfterAiEdit([n]);
+    return () => {
+      if (before) S.doc.pageNotes[n] = before; else delete S.doc.pageNotes[n];
+      scheduleSave();
+      refreshAfterAiEdit([n]);
+    };
+  }
+  function appendDocNote(text) {
+    const before = S.doc.docNote || '';
+    S.doc.docNote = (before.trim() ? before.replace(/\s+$/, '') + '\n\n' : '') + '✦ AI: ' + text.trim();
+    $('#docNote').value = S.doc.docNote;
+    scheduleSave();
+    return () => { S.doc.docNote = before; $('#docNote').value = before; scheduleSave(); };
+  }
+  function removeAnnotations(ids) {
+    const set = new Set(ids);
+    const pages = S.doc.annotations.filter((a) => set.has(a.id)).map((a) => a.page);
+    S.doc.annotations = S.doc.annotations.filter((a) => !set.has(a.id));
+    if (set.has(S.activeId)) S.activeId = null;
+    scheduleSave();
+    refreshAfterAiEdit(pages);
+  }
+  // Attach an AI answer to an existing highlight, or highlight a passage and attach it.
+  function setAnnotNote(id, text) {
+    const a = S.doc.annotations.find((x) => x.id === id);
+    if (!a) return null;
+    const before = a.note;
+    a.note = (a.note && a.note.trim() ? a.note.replace(/\s+$/, '') + '\n\n' : '') + '✦ AI: ' + text.trim();
+    a.updatedAt = Date.now();
+    scheduleSave();
+    refreshAfterAiEdit([a.page]);
+    return () => { a.note = before; scheduleSave(); refreshAfterAiEdit([a.page]); };
+  }
+  function addAiHighlight(sel, note) {
+    const a = addAnnotation({ page: sel.page, type: 'text', rects: sel.rects, text: sel.text, color: noteColor, note: note.trim(), ai: true }, false);
+    refreshAfterAiEdit([a.page]);
+    return () => removeAnnotations([a.id]);
+  }
+  // Flashcards from the AI: highlight each card's quote and put the answer in its note.
+  async function addAiCards(cards, onProgress) {
+    const ids = [];
+    const unanchored = [];
+    const pages = [];
+    for (let i = 0; i < cards.length; i++) {
+      const c = cards[i];
+      if (onProgress) onProgress(i + 1, cards.length);
+      const n = clamp(Math.round(c.page) || S.currentPage, 1, S.pages.length);
+      pages.push(n);
+      const hit = await anchorQuote(n, c.quote);
+      if (!hit) { unanchored.push({ ...c, page: n }); continue; }
+      const a = { id: uid(), page: n, type: 'text', rects: hit.rects, text: hit.text, color: noteColor, note: c.back.trim(), front: c.front.trim(), ai: true, createdAt: Date.now() };
+      S.doc.annotations.push(a);
+      ids.push(a.id);
+    }
+    const undoNotes = unanchored.map((c) => appendPageNote(c.page, `Q: ${c.front.trim()}\nA: ${c.back.trim()}`));
+    scheduleSave();
+    refreshAfterAiEdit(pages);
+    return {
+      saved: ids.length,
+      asNotes: unanchored.length,
+      undo: () => { removeAnnotations(ids); undoNotes.reverse().forEach((u) => u()); },
+    };
+  }
+
+  // Jump to a cited page and highlight the cited words with the find bar.
+  function showCitation(page, quote) {
+    if (!S.doc) return;
+    goToPage(clamp(page, 1, S.pages.length), true);
+    const words = (quote || '').replace(/\s+/g, ' ').trim().split(' ').slice(0, 8).join(' ');
+    if (words.length < 6) return;
+    findInput.value = words;
+    openFind();
+    runFind();
+  }
+
+  function aiHost() {
+    return {
+      S, DB, el, icon, toast, ask, plural, fmtTime, baseName, loadScript, aiBadge, isTyping, setAiOn,
+      goToPage, showCitation, getPageTexts, getPdfBase64, notesDigest, cropArea,
+      appendPageNote, appendDocNote, setAnnotNote, addAiHighlight, addAiCards,
+    };
+  }
+
   // Keyboard shortcuts
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
@@ -2893,6 +3181,7 @@
     else if (k === 'e' || k === 'E') toggleFlag('exam');
     else if (k === 'q' || k === 'Q') toggleFlag('ask');
     else if (k === 's' || k === 'S') { e.preventDefault(); openStudy(); }
+    else if ((k === 'i' || k === 'I') && aiOn()) { e.preventDefault(); openAI(); }
   });
 
   window.addEventListener('beforeunload', () => { if (saveTimer) flushSave(); });

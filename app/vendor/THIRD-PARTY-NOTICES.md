@@ -9,6 +9,9 @@ uni-pdf itself is released into the public domain (see `LICENSE` in the reposito
 | [@pdf-lib/fontkit](https://github.com/Hopding/fontkit) (fork of [fontkit](https://github.com/foliojs/fontkit), © 2014 Devon Govett) | `fontkit.umd.min.js` | MIT | below |
 | [Inter](https://rsms.me/inter/) variable font, © 2016 The Inter Project Authors | `fonts/inter-*.woff2` | SIL Open Font License 1.1 | `INTER-LICENSE.txt` |
 | [Lucide](https://lucide.dev) icons, © Lucide Icons and Contributors | inline in `../index.html` | ISC | `LUCIDE-LICENSE.txt` |
+| [Anthropic TypeScript SDK](https://github.com/anthropics/anthropic-sdk-typescript) (`@anthropic-ai/sdk`), © Anthropic, PBC | `anthropic-sdk.js` (only loaded for the optional AI chat) | Apache-2.0 | `ANTHROPIC-SDK-LICENSE` |
+| [OpenAI Node/TypeScript SDK](https://github.com/openai/openai-node) (`openai`), © OpenAI | `openai-sdk.js` (only loaded for the optional AI chat) | Apache-2.0 | `OPENAI-SDK-LICENSE` |
+| [Google Gen AI SDK](https://github.com/googleapis/js-genai) (`@google/genai`), © Google LLC | `google-genai-sdk.js` (only loaded for the optional AI chat) | Apache-2.0 | `GOOGLEGENAI-SDK-LICENSE` |
 | [DejaVu Sans](https://dejavu-fonts.github.io/) fonts (based on Bitstream Vera, © 2003 Bitstream, Inc.; Arev glyphs © 2006 Tavmjong Bah) | `dejavu-fonts.js` | Bitstream Vera / Arev font licence; DejaVu changes public domain | `DEJAVU-LICENSE` |
 
 The two minified bundles also contain smaller libraries that were compiled into them, all under permissive licences:

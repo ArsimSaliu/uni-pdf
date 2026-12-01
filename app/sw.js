@@ -7,6 +7,7 @@ const CORE = [
   'index.html',
   'styles.css',
   'app.js',
+  'bold-starts.js',
   'manifest.webmanifest',
   'icons/icon.svg',
   'icons/icon-192.png',

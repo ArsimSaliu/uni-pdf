@@ -329,7 +329,7 @@
     try {
       const data = new Uint8Array(await blob.arrayBuffer());
       // isEvalSupported:false hardens pdf.js against malicious font programs.
-      pdf = await pdfjsLib.getDocument({ data, isEvalSupported: false }).promise;
+      pdf = await pdfjsLib.getDocument({ data, isEvalSupported: false, canvasFactory: window.BoldStarts && window.BoldStarts.canvasFactory }).promise;
     } catch (err) {
       console.error(err);
       toast('Could not open PDF: ' + err.message, 5000);
@@ -637,9 +637,11 @@
   }, { root: viewer, rootMargin: '600px 0px' });
 
   async function renderPage(p) {
-    if (!p || p.renderedScale === S.scale || (p.token && p.token.scale === S.scale)) return;
+    if (!p) return;
+    const bold = boldStarts && !!window.BoldStarts;
+    if ((p.renderedScale === S.scale && p.renderedBold === bold) || (p.token && p.token.scale === S.scale && p.token.bold === bold)) return;
     const scale = S.scale;
-    const token = { scale };
+    const token = { scale, bold };
     p.token = token;
     if (p.renderTask) p.renderTask.cancel();
 
@@ -650,14 +652,17 @@
     canvas.height = Math.floor(viewport.height * dpr);
     canvas.style.width = '100%';
     canvas.style.height = '100%';
+    const ctx = canvas.getContext('2d');
+    const emphasis = bold ? window.BoldStarts.attach(ctx) : null;
     const task = p.page.render({
-      canvasContext: canvas.getContext('2d'),
+      canvasContext: ctx,
       viewport,
       transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null,
     });
     p.renderTask = task;
     try {
       await task.promise;
+      if (emphasis) { emphasis.flush(); emphasis.detach(); }
     } catch (err) {
       if (err && err.name === 'RenderingCancelledException') return;
       console.error(err);
@@ -690,6 +695,7 @@
       console.warn('Text layer failed for page', p.num, err);
     }
     p.renderedScale = scale;
+    p.renderedBold = bold;
     p.token = null;
     renderFindHits(p);
     evictFarPages();
@@ -936,6 +942,26 @@
   }
   $('#autoNoteToggle').addEventListener('click', () => setAutoNote(!autoNote));
   syncAutoNote();
+
+  // Bold word starts: a reading aid (bionic-style) that thickens the first letters of
+  // each word on the slide. Only changes how pages look here; thumbnails, area-note
+  // snapshots and exports stay as the original PDF. Off by default, saved on this device.
+  let boldStarts = false;
+  try { boldStarts = localStorage.getItem('boldStarts') === '1'; } catch (_) { /* ignore */ }
+  function syncBoldStarts() {
+    $('#boldStartsToggle').setAttribute('aria-checked', String(boldStarts));
+  }
+  function setBoldStarts(on) {
+    boldStarts = !!on;
+    try { localStorage.setItem('boldStarts', boldStarts ? '1' : '0'); } catch (_) { /* ignore */ }
+    syncBoldStarts();
+    // Repainting rebuilds the text layer, so a selection on it would point at removed text.
+    if (S.pendingRange || selectionInTextLayer()) { hideSelToolbar(); window.getSelection().removeAllRanges(); }
+    // Visible pages repaint now; the rest repaint when they scroll into view.
+    for (const n of S.visible) renderPage(S.pages[n - 1]);
+  }
+  $('#boldStartsToggle').addEventListener('click', () => setBoldStarts(!boldStarts));
+  syncBoldStarts();
 
   function selectionInTextLayer() {
     const sel = window.getSelection();
@@ -2590,6 +2616,10 @@
       setAutoNote(!autoNote);
       toast(autoNote ? 'Selecting text now opens a note.' : 'Selecting text now shows the toolbar.');
     }, autoNote ? '✓' : '');
+    add('Reading', 'bold', `${boldStarts ? 'Turn off' : 'Turn on'}: bold word starts (faster reading)`, () => {
+      setBoldStarts(!boldStarts);
+      toast(boldStarts ? 'Word starts are now bold.' : 'Slides show their original text again.');
+    }, 'B', inDoc);
     add('Help', 'keyboard', 'Keyboard shortcuts', openHelp, '?');
     for (const d of libDocs) add('Lectures', 'file-text', baseName(d.name), () => openDoc(d.id), d.course || '');
     return c;
@@ -2797,7 +2827,7 @@
   };
   $('#btnExport').addEventListener('click', (e) => { e.stopPropagation(); setMenu(exportMenu.hidden, exportMenu); });
   $('#btnMore').addEventListener('click', (e) => { e.stopPropagation(); setMenu(moreMenu.hidden, moreMenu); });
-  moreMenu.addEventListener('click', (e) => { if (e.target.closest('.theme-seg, .note-color-seg, #autoNoteToggle')) e.stopPropagation(); });
+  moreMenu.addEventListener('click', (e) => { if (e.target.closest('.theme-seg, .note-color-seg, #autoNoteToggle, #boldStartsToggle')) e.stopPropagation(); });
   document.addEventListener('click', () => setMenu(false));
   $$('[data-more]', moreMenu).forEach((b) => b.addEventListener('click', () => {
     const k = b.dataset.more;
@@ -3181,6 +3211,7 @@
     else if (k === '\\') $('#btnSidebar').click();
     else if (k === 'l' || k === 'L') showLibrary();
     else if (k === 't' || k === 'T') setThumbsOpen(thumbsEl.hidden);
+    else if (k === 'b' || k === 'B') setBoldStarts(!boldStarts);
     else if (k === 'e' || k === 'E') toggleFlag('exam');
     else if (k === 'q' || k === 'Q') toggleFlag('ask');
     else if (k === 's' || k === 'S') { e.preventDefault(); openStudy(); }

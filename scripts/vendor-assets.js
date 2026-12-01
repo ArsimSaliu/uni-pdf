@@ -30,7 +30,7 @@ const ICONS = [
   'command', 'check', 'folder', 'plus', 'file-text', 'upload', 'keyboard', 'list', 'layout-grid', 'bug',
   'scale', 'book-open', 'file-plus', 'archive-restore', 'hard-drive-download', 'copy', 'sparkles',
   'notebook-pen', 'file-down', 'arrow-left', 'info', 'rotate-ccw',
-  'send', 'square', 'key-round', 'message-square-text', 'quote', 'messages-square',
+  'send', 'square', 'key-round', 'message-square-text', 'quote', 'messages-square', 'bold',
 ];
 const symbols = ICONS.map((name) => {
   const svg = fs.readFileSync(path.join(nm, 'lucide-static/icons', name + '.svg'), 'utf8');

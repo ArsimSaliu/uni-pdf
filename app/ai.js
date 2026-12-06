@@ -19,6 +19,7 @@
     gemModel: '', // picked from the models the Gemini key can use
     mode: 'pdf', // Claude and Gemini: 'pdf' (slides as images + text) | 'text'
     effort: 'medium',
+    cacheTtl: '5m', // Claude: how long the lecture stays in the prompt cache ('5m' | '1h')
     notes: true, // share the student's own notes with the AI
     remember: true,
     ready: false, // set once the student saved the setup (and saw the privacy notice)
@@ -289,6 +290,8 @@
         body.append(field('Model', select(P.CLAUDE_MODELS.map((m) => [m.id, `${m.label} · ${m.hint}`]), s.model, (v) => { s.model = v; })));
         body.append(field('What the AI reads', select([['pdf', 'The slides themselves (best for diagrams and formulas)'], ['text', 'Only the slide text (cheaper)']], s.mode, (v) => { s.mode = v; })));
         body.append(field('Answers', select([['medium', 'Balanced'], ['high', 'Think longer (slower, more thorough)']], s.effort, (v) => { s.effort = v; })));
+        body.append(field('Keep the lecture cached for', select([['5m', '5 minutes (cheapest for back-to-back questions)'], ['1h', '1 hour (better if you pause between questions)']], s.cacheTtl, (v) => { s.cacheTtl = v; }),
+          h('small', 'muted', 'Follow-up questions read the cached lecture at about a tenth of the price. Putting it in the cache costs 1.25× the normal price for 5 minutes, or 2× for 1 hour. Each question restarts the timer.')));
       } else if (s.provider === 'gemini') {
         body.append(field('API key', input('password', key, 'AIza…', (v) => { key = v; }),
           h('small', 'muted', 'Create one in ', keyLink('https://aistudio.google.com/apikey', 'Google AI Studio'), '.')));
@@ -862,7 +865,7 @@
         try { tokens = await provider.countTokens(req); } catch (_) { /* estimate unavailable */ }
         const m = P.CLAUDE_MODELS.find((x) => x.id === settings.model);
         if (tokens > 150000) {
-          const price = rawFor === 'anthropic' && m ? ` The first question costs about ${fmtUsd(tokens * m.price[0] * 1.25 / 1e6)}, follow-ups about ${fmtUsd(tokens * m.price[2] / 1e6)} each.` : '';
+          const price = rawFor === 'anthropic' && m ? ` The first question costs about ${fmtUsd(tokens * m.price[0] * (settings.cacheTtl === '1h' ? 2 : 1.25) / 1e6)}, follow-ups about ${fmtUsd(tokens * m.price[2] / 1e6)} each.` : '';
           const ok = await H.ask({
             title: 'This lecture is large',
             body: `Sending it uses about ${fmtTok(tokens)} tokens per question.${price}`,

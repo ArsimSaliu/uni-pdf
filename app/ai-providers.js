@@ -106,8 +106,14 @@ Saving into the student's notes:
       this.errors = window.Anthropic;
     }
 
+    // 5 minutes (default) or 1 hour. Both cache points use the same TTL, as the API
+    // requires longer-lived entries to come before shorter-lived ones.
+    cacheControl() {
+      return this.settings.cacheTtl === '1h' ? { type: 'ephemeral', ttl: '1h' } : { type: 'ephemeral' };
+    }
+
     documentBlock(lecture) {
-      const common = { title: lecture.title, citations: { enabled: true }, cache_control: { type: 'ephemeral' } };
+      const common = { title: lecture.title, citations: { enabled: true }, cache_control: this.cacheControl() };
       if (lecture.mode === 'pdf') {
         return { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: lecture.pdfBase64 }, ...common };
       }
@@ -158,7 +164,7 @@ Saving into the student's notes:
         tools: TOOL_DEFS.map((t) => ({ name: t.name, description: t.description, input_schema: t.schema, strict: true })),
         tool_choice: { type: 'auto' },
         output_config: { effort: this.settings.effort === 'high' ? 'high' : 'medium' },
-        cache_control: { type: 'ephemeral' }, // also cache the growing conversation
+        cache_control: this.cacheControl(), // also cache the growing conversation
         messages,
       };
       if (!/haiku/.test(this.model)) {
@@ -231,8 +237,14 @@ Saving into the student's notes:
       const m = CLAUDE_MODELS.find((x) => (model || '').startsWith(x.id)) || CLAUDE_MODELS.find((x) => x.id === this.model);
       if (!m || !usage) return null;
       const [inp, out, read] = m.price;
-      const write = inp * 1.25;
-      return ((usage.input_tokens || 0) * inp + (usage.cache_creation_input_tokens || 0) * write
+      // Cache writes cost 1.25× input for 5 minutes and 2× for 1 hour. The API reports
+      // both separately; older responses only give the total.
+      const split = usage.cache_creation || {};
+      const w5 = split.ephemeral_5m_input_tokens, w1h = split.ephemeral_1h_input_tokens;
+      const writeCost = (w5 != null || w1h != null)
+        ? (w5 || 0) * inp * 1.25 + (w1h || 0) * inp * 2
+        : (usage.cache_creation_input_tokens || 0) * inp * (this.settings.cacheTtl === '1h' ? 2 : 1.25);
+      return ((usage.input_tokens || 0) * inp + writeCost
         + (usage.cache_read_input_tokens || 0) * read + (usage.output_tokens || 0) * out) / 1e6;
     }
   }

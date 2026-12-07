@@ -15,6 +15,7 @@ All notable changes to uni-pdf. Versions follow [semantic versioning](https://se
   - Chats are saved per lecture and included in *Back up everything*. Your key stays on this device, only if you choose, and is never exported.
   - AI-written notes are marked "✦ AI" in the app and "(AI)" in exports.
   - Shows tokens and an estimated cost per answer, and asks before sending a very large lecture.
+  - Follow-up questions reuse the cached lecture, which costs about a tenth of the price. With Claude, *AI settings → Keep the lecture cached for* can keep the cache for 1 hour instead of 5 minutes, for study sessions with pauses.
   - Off until you set it up. Hide it completely with *AI settings → Hide Ask AI*. See [PRIVACY.md](PRIVACY.md).
 - **Bold word starts** (`B`, or *More (⋯) → Bold word starts*): a reading aid that makes the first letters of every word heavier, so you can skim slides faster. It changes the slide itself, in its own font and colours, and keeps the layout. Highlights, search and area notes work exactly as before. Thumbnails and exports keep the original text. Off by default, remembered on this device.
 

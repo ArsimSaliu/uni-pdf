@@ -140,6 +140,27 @@ test('asks about the whole lecture, streams the answer and jumps to cited pages'
   expect(second.messages[0].content[0].source.data).toBe(doc.source.data);
 });
 
+test('the 1-hour cache option is sent to Claude and priced at 2× for the cache write', async ({ page }) => {
+  const calls = await mockClaude(page);
+  await openDemo(page);
+  await page.click('.tab[data-tab="ai"]');
+  await page.fill('.ai-setup input[type="password"]', KEY);
+  await page.locator('.ai-setup .ai-field', { hasText: 'Keep the lecture cached for' }).locator('select').selectOption('1h');
+  await page.click('.ai-setup button:has-text("Save and start")');
+  await askAI(page, 'What is a process?');
+
+  const body = calls.find((c) => /\/v1\/messages(\?|$)/.test(c.url)).body;
+  expect(body.cache_control).toEqual({ type: 'ephemeral', ttl: '1h' });
+  expect(body.messages[0].content[0].cache_control).toEqual({ type: 'ephemeral', ttl: '1h' });
+  // 20 in × $4 + 5000 cache write × $4 × 2 + 60 out × $20, per million tokens = $0.04128
+  const cost = await page.evaluate(() => {
+    const P = window.UNIPDF_AI_PROVIDERS;
+    const usage = { input_tokens: 20, cache_creation_input_tokens: 5000, cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 5000 }, output_tokens: 60 };
+    return P.create({ provider: 'anthropic', model: 'claude-opus-5-5', cacheTtl: '1h' }, 'k').cost(usage, 'claude-opus-5-5');
+  });
+  expect(cost).toBeCloseTo(0.04128, 6);
+});
+
 test('saves an answer into the page notes, with undo, and it survives a reload', async ({ page }) => {
   await mockClaude(page);
   await openDemo(page);
